@@ -1,103 +1,80 @@
-# ⚡ AWS E-Commerce Analytics Pipeline (Glue, Redshift, Airflow, dbt & Terraform)
+# AWS E-Commerce Analytics Pipeline
 
-![AWS](https://img.shields.io/badge/AWS-%23FF9900.svg?style=for-the-badge&logo=amazon-aws&logoColor=white)
-![AWS Glue](https://img.shields.io/badge/AWS_Glue-FF9900?style=for-the-badge&logo=amazon-aws&logoColor=white)
-![Amazon Redshift](https://img.shields.io/badge/Amazon_Redshift-8C4FFF?style=for-the-badge&logo=amazon-redshift&logoColor=white)
-![Apache Airflow](https://img.shields.io/badge/Apache%20Airflow-017CEE?style=for-the-badge&logo=Apache%20Airflow&logoColor=white)
-![dbt](https://img.shields.io/badge/dbt-FF694B?style=for-the-badge&logo=dbt&logoColor=white)
-![Terraform](https://img.shields.io/badge/Terraform-7B42BC?style=for-the-badge&logo=terraform&logoColor=white)
-![Docker](https://img.shields.io/badge/Docker-2496ED?style=for-the-badge&logo=docker&logoColor=white)
+A daily pipeline that turns nine raw e-commerce CSV files into tested warehouse tables and a dashboard for sellers, delivery, payments and customers. If orders, order items or reviews fail their quality checks, nothing reaches the warehouse.
 
-## 📌 Project Overview
-An end-to-end, production-style cloud data engineering pipeline designed to ingest, validate, transform, and model Brazilian e-commerce transaction data (Olist). Built entirely on **AWS infrastructure provisioned via Terraform**, this project demonstrates complex PySpark transformations, automated dual-stage quality gates, Airflow orchestration, and dbt dimensional modeling (Star Schema with SCD Type 2 tracking).
-
-**Engineering Goal:** Build an automated, fully reproducible infrastructure-as-code pipeline that enforces data quality at the ingestion layer, handles schema evolution and historical tracking, and exposes business-ready marts for BI consumption.
-
----
-
-## 🏗️ Architecture & Data Pipeline
-
-![AWS Architecture Design](docs/architecture/aws_architecture_design.png)
-
-1. **Infrastructure Provisioning:** Terraform provisions S3 buckets, IAM roles/policies, Glue Crawlers, and Redshift Serverless resources.
-2. **Ingestion & Processing:** AWS Glue (PySpark) extracts raw relational CSV files from the S3 Raw Zone, enforces schemas, converts data to columnar Parquet format, and lands it in the Processed S3 Zone.
-3. **Pre-Load Data Quality Gate:** Airflow executes a Great Expectations validation suite against the Parquet files in S3. If validation fails, the pipeline halts before touching the warehouse.
-4. **Warehouse Ingestion:** Validated Parquet data is COPY-loaded into Amazon Redshift Serverless staging tables via Glue ETL.
-5. **Analytics Engineering:** dbt transforms staging tables into a production Star Schema, using dbt Snapshots to manage Slowly Changing Dimensions (SCD Type 2).
-6. **Serving Layer:** Modeled marts power an interactive Streamlit application for seller performance, cohort retention, and RFM segmentation analysis.
-
----
-
-## ⚙️ Key Data Engineering & Infrastructure Decisions
-
-* **Infrastructure as Code (Terraform):** Entire AWS stack (S3 storage zones, Glue catalog databases, IAM roles, and Redshift Serverless) is defined declaratively in Terraform, enabling repeatable environment provisioning and tear-downs.
-* **PySpark Parquet Conversion:** Converted raw CSVs to partitioned Parquet files prior to warehouse ingestion. This optimizes S3 storage footprints and drastically accelerates downstream `COPY` command speeds into Redshift.
-* **Dual-Layer Quality Enforcement (Circuit-Breaker Pattern):**
-  * *Pre-Load (Great Expectations):* Asserts nullability, schema types, and value bounds on S3 Parquet files *before* staging in Redshift.
-  * *Post-Load (dbt Tests):* Validates primary keys, surrogate key uniqueness, non-null constraints, and referential integrity inside Redshift.
-* **SCD Type 2 Historical Tracking:** Implemented dbt Snapshots on customer and seller dimensional tables to capture attribute changes over time (e.g., location/zip code shifts) without overwriting historical transaction context.
-
----
-
-## 🔄 Orchestration (Apache Airflow)
-
-Orchestration utilizes Airflow `TaskGroup` constructs to run multi-file Great Expectations checks in parallel, converging on a single validation gate before triggering Redshift loads.
+**Stack:** AWS S3, Glue (PySpark), Redshift Serverless · Airflow · dbt · Great Expectations · Terraform · Docker · Streamlit · GitHub Actions
 
 ![Airflow DAG](docs/screenshots/airflow_dag_screenshot.png)
 
----
+## The problem
 
-## 📐 Dimensional Data Model (Star Schema)
+A marketplace holds orders, payments, reviews, customers and sellers in separate files. Questions such as "which high-revenue sellers have poor reviews?" need all of them joined, and a dashboard is only useful if bad data can't slip into it unnoticed.
 
-The analytical layer in Redshift is structured using a Medallion Architecture (Staging → Intermediate → Marts):
+I built this around the public [Olist dataset](https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce): about 99,000 Brazilian orders from 2016 to 2018.
 
-![Star Schema](docs/architecture/star_schema.png)
+## How it works
 
-* **`fct_orders` (Fact Table):** Granular at the individual order item level. Contains measures for freight cost, item price, payment installments, and delivery lead times.
-* **`dim_customers` & `dim_sellers` (Dimensions):** Maintained using `dbt snapshots` to preserve location history (`dbt_valid_from`, `dbt_valid_to`).
-* **`dim_products` & `dim_payments` (Dimensions):** Converted product categories and payment type attributes with standardized translation macros.
+![AWS architecture](docs/architecture/aws_architecture_design.png)
 
----
+1. **Ingest:** a Glue crawler catalogues the CSVs in S3. A PySpark job converts them to Parquet, partitioning orders and reviews by year and month.
+2. **Gate:** Great Expectations checks orders, reviews and order items in parallel. Any failure stops the run and writes a JSON failure report to S3.
+3. **Load:** a second Glue job loads all nine tables into Redshift and compares row counts with the source.
+4. **Transform:** dbt builds staging, intermediate and mart layers, then runs its tests.
+5. **Serve:** a five-tab Streamlit dashboard reads the marts.
 
-## 📊 Business Delivery & Dashboard Insights
+Airflow runs the whole chain daily at 06:00.
 
-The transformed dbt marts directly feed an interactive **Streamlit** dashboard delivering actionable seller and logistics intelligence:
+## What is in the repository
 
-**Seller Quality Risk Matrix**  
-Cross-referenced seller revenue with customer review scores to isolate high-volume sellers driving disproportionate refund and negative review requests.
-![Seller Performance](docs/screenshots/tab1_seller_performance.png)
+| Area | What I built |
+| --- | --- |
+| Transformation | 8 staging models, 4 intermediate models, 6 marts, 2 snapshots |
+| Data tests | 122 dbt tests, plus 3 Great Expectations suites before loading |
+| Infrastructure | Terraform for S3, the Glue jobs and crawler, an EC2 host, and IAM roles for different team members |
+| CI | Every pull request to `develop` runs the dbt staging tests |
+| Analysis | 7 SQL analyses covering sellers, delivery, retention, payments, reviews, lifetime value and the order funnel |
 
-**RFM Customer Segmentation & Logistics Bottlenecks**  
-Classified customer cohorts into Recency, Frequency, and Monetary brackets. Identified specific regional freight corridors where actual delivery times exceeded estimated delivery dates by over 25%.
-![RFM Segmentation](docs/screenshots/tab5_rfm_segmentation.png)
+The marts cover seller performance, delivery routes, customer cohorts, payment behaviour, product categories and RFM segments (recency, frequency and spend).
 
-*(Additional insights available in the dashboard: [Delivery Delays](docs/screenshots/tab2_delivery_delays.png) & [Payment Behavior](docs/screenshots/tab4_payment_behavior.png))*
+![RFM segmentation tab](docs/screenshots/tab5_rfm_segmentation.png)
 
----
+## Decisions worth explaining
 
-## 🚀 Local Development & Setup
+- **Check before loading and after modelling.** Great Expectations catches bad files, and dbt tests catch bad SQL. Either one alone leaves a gap.
+- **Find the real customer key.** `customer_id` looks like a person but is generated per order. I used `customer_unique_id` for retention and RFM. Otherwise every repeat customer would look new.
+- **Handle a messy key openly.** `review_id` is not fully unique in the source. The gate checks that at least 90% are unique, and staging keeps the latest answer for each review and order.
+- **Prevent row multiplication.** The geolocation file has about 1 million rows for 19,000 zip codes. I reduced it to one centroid per zip code before joining.
+- **Keep dbt out of the Airflow image.** Airflow calls dbt in its own container, which avoids dependency conflicts and lets me rerun the same command by hand.
 
-### Prerequisites
-* Docker Desktop & Docker Compose installed.
-* AWS Account with configured CLI credentials (`~/.aws/credentials`).
-* Terraform CLI installed.
+The [data model decision log](docs/architecture/data_model_decisions.md) covers the target star schema and the trade-offs behind it.
 
-### 1. Provision AWS Infrastructure via Terraform
+## Run it
+
+You need Docker, an AWS account and a Redshift Serverless workgroup, which you create separately.
+
 ```bash
-cd terraform
-terraform init
-terraform plan
-terraform apply
-```
+git clone https://github.com/Liao993/aws-ecommerce-analytics.git
+cd aws-ecommerce-analytics
+cp .env.example .env          # add your AWS and Redshift details
 
-### 2. Start Local Airflow & Services
-```bash
-# Build local container instances
-docker compose build
+docker compose run terraform init
+docker compose run terraform plan
+docker compose run terraform apply
 
-# Initialize and launch Airflow
 docker compose up airflow-init
 docker compose up -d
+```
 
-# Spin up Streamlit Dashboard
-docker compose up -d streamlit
+Set your own bucket name in the Terraform variables and in the Glue, Great Expectations and Airflow config files. You also need a dbt profile named `olist_ecommerce` in `~/.dbt/profiles.yml`. Airflow is at `localhost:8080` and the dashboard at `localhost:8503`.
+
+These commands create billable AWS resources. Run `docker compose run terraform destroy` when you finish, and remove the Redshift workgroup yourself.
+
+## Known limitations
+
+- **Some dashboard percentages are wrong.** Redshift's `AVG` returns a whole number for integer columns, so seller on-time rates, average review scores and cohort retention lose their decimals. The fix is to cast to decimal before averaging. I leave those figures out of this README until then.
+- **The star schema is a design, not yet a set of tables.** The marts are built from the intermediate models. The fact and dimension tables in `docs/architecture` are the next step.
+- **Failure alerts only go to the Airflow log.** Sending them to SNS is planned.
+
+---
+
+Built by **Henry Liao**, data and analytics engineer. More projects on my [GitHub profile](https://github.com/Liao993), and I write about data and AI engineering on [Medium](https://medium.com/@lhungen).
