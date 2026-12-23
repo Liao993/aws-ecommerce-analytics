@@ -6,32 +6,17 @@
   SQL Pattern       : SELECT + ORDER BY from pre-ranked mart; LIMIT for top-N
   Tables Used       : dev_marts.mart_delivery_analysis
 
-  Finding           : Across all 223 corridors with ≥10 orders, no corridor averages a
-                      positive delay — every route delivers early relative to Olist's
-                      estimated delivery dates, which are padded conservatively by 10–14
-                      days on average. The "worst" corridor MA→ES (rank 1) averages only
-                      2 days ahead of its estimate (28 actual vs 30 estimated), while the
-                      best corridors deliver 13+ days early. The platform-wide late rate
-                      is 8–10% regardless of volume bucket, with no meaningful difference
-                      between high-volume (500+ orders, 8.7% late) and low-volume
-                      (10–99 orders, 9.6% late) corridors.
+  Finding           : Across 213 corridors with at least 10 orders, no corridor averages a positive
+                      delay. Orders take 17 days on average against an estimate of 30. The corridor
+                      closest to its estimate, MA→ES, is 2.4 days early, but 46% of its 13 orders
+                      were late. Across all of these corridors, 6.7% of orders arrive late. The rate
+                      is similar for high-volume (7.0%) and low-volume (8.2%) corridors.
 
-  So What           : Olist's delivery estimates are so conservative that average delay
-                      as a ranking metric is misleading — nearly all orders arrive early.
-                      A more actionable metric would be the absolute late rate (8–10%
-                      platform-wide) and the actual delivery time in days.
-                      The MA→ES and MA→BA corridors (both involving Maranhão as origin)
-                      warrant investigation — long actual delivery times of 21–28 days
-                      suggest last-mile logistics gaps in the northeast, even if they
-                      technically beat their padded estimates. Olist should tighten
-                      delivery estimates for short-haul routes (e.g. DF→DF: 5 actual
-                      days vs 13 estimated) and audit northeast corridors for
-                      carrier performance.
-                      
-  Interview Angle   : "I filtered corridors with fewer than 10 orders in the mart model to
-                       avoid statistically unreliable rankings. The analysis adds the business
-                       narrative — which corridors to investigate, not just which corridors are
-                       ranked highest."
+  So What           : Average delay hides the problem because the estimates are so generous. The
+                      late rate and the actual delivery time are more useful. SP→AL (256 orders, 24%
+                      late) and SP→MA (493 orders, 19% late) have enough volume to investigate
+                      first. Estimates could be tightened on short routes such as DF→DF (5 days
+                      actual against 13 estimated).
 */
 
 -- Top 15 worst corridors by average delay days

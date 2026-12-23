@@ -74,9 +74,12 @@ final as (
             o.order_delivered_customer_date
         )                                          as delivery_delay_days,
 
-        -- Derived: was this order delivered on time?
+        -- Derived: was this order delivered on or before the estimated date?
+        -- The estimate is stored as midnight, so compare dates. A timestamp
+        -- comparison would count every delivery on the promised day as late.
         case
-            when o.order_delivered_customer_date <= o.order_estimated_delivery_date then 1
+            when cast(o.order_delivered_customer_date as date)
+                 <= cast(o.order_estimated_delivery_date as date) then 1
             else 0
         end                                        as is_on_time,
 

@@ -1,61 +1,44 @@
 /*
   Analysis: Review Score Predictors
   ===================================
-  Business Question : Does delivery delay predict low review scores? Specifically, what
-                      percentage of delayed orders receive a review score of 1 or 2?
-  SQL Pattern       : JOIN between mart_delivery_analysis (delay by corridor) and
-                      mart_category_performance (review scores by category); delay bucket
-                      CASE WHEN; GROUP BY aggregation
+  Business Question : Does delivery delay predict low review scores? What percentage of
+                      late orders receive a review score of 1 or 2?
+  SQL Pattern       : Delay bucket CASE WHEN at order grain; conditional AVG for the
+                      low-review rate; category ranking from a mart
 
-  Tables Used       : dev_marts.mart_delivery_analysis, dev_marts.mart_category_performance
+  Tables Used       : dev_intermediate.int_orders_enriched, dev_marts.mart_category_performance
 
-  Finding           : All 223 corridors fall into the "On time or early" delay bucket
-                      (avg -13 days, 9.1% late rate, 109,547 total orders), confirming
-                      that Olist's padded delivery estimates prevent any corridor from
-                      averaging a positive delay. Delivery delay therefore cannot be tested
-                      as a predictor at corridor level using this dataset's estimates.
-                      At category level, the lowest-rated categories are furniture_living_room,
-                      computers_accessories, audio, fixed_telephony, and bed_bath_table —
-                      all averaging a review score of 3. Notably, computers_accessories is
-                      both low-rated (score 3) and high-volume (6,530 orders, R$889K revenue),
-                      making it the highest-risk category by revenue exposure. The
-                      security_and_services category scores 2 but has only 2 orders,
-                      making it statistically unreliable.
+  Finding           : Late delivery goes with bad reviews. 9.3% of orders that arrive on time get a
+                      score of 1 or 2. That rises to 32% at 1-3 days late, 68% at 4-7 days and about
+                      80% beyond a week. The average score falls from 4.29 to about 1.7. Among
+                      categories with at least 100 orders, office_furniture is rated lowest (3.51),
+                      while bed_bath_table combines a below-average score (3.92) with high volume
+                      (9,272 orders, R$1.02M).
 
-  So What           : Because all corridors are technically "on time or early" against padded
-                      estimates, delivery delay is not a useful predictor at the corridor
-                      level with the current estimation methodology. The more actionable signal
-                      is at the category level: computers_accessories combines high revenue,
-                      high volume, and below-average review scores — a combination that
-                      suggests product quality or expectation-setting issues rather than
-                      delivery problems. Olist should investigate seller quality within
-                      this category specifically, cross-referencing with the Revenue Risk
-                      quadrant from Analysis 01 to identify which sellers in
-                      computers_accessories are driving the low scores.
-                      
-  Interview Angle   : "This analysis joins two mart tables on a shared dimension to test a
-                       causal hypothesis: does delay cause bad reviews? The finding — that
-                       padded delivery estimates make delay unmeasurable at corridor level —
-                       is itself analytically valuable. It reveals a data quality issue in
-                       the estimation methodology. I'd flag this to the business as a reason
-                       to recalibrate delivery estimates before using them as a performance KPI."
+  So What           : The first few days after the promised date matter most, so an early warning
+                      for orders about to miss their date is worth more than shortening delivery
+                      overall. This question has to be asked per order: averaged by corridor, every
+                      route looks early and the effect disappears.
 */
 
--- Delay bucket vs low review rate using mart_delivery_analysis and mart_seller_performance
--- Delivery corridor delay segments
+-- Review score by delay bucket, one row per delivered and reviewed order
 SELECT
     CASE
-        WHEN avg_delay_days <= 0   THEN '1. On time or early'
-        WHEN avg_delay_days <= 3   THEN '2. 1-3 days late'
-        WHEN avg_delay_days <= 7   THEN '3. 4-7 days late'
-        WHEN avg_delay_days <= 14  THEN '4. 8-14 days late'
-        ELSE                            '5. 15+ days late'
+        WHEN delivery_delay_days <= 0   THEN '1. On time or early'
+        WHEN delivery_delay_days <= 3   THEN '2. 1-3 days late'
+        WHEN delivery_delay_days <= 7   THEN '3. 4-7 days late'
+        WHEN delivery_delay_days <= 14  THEN '4. 8-14 days late'
+        ELSE                                 '5. 15+ days late'
     END                                                     AS delay_bucket,
-    COUNT(*)                                                AS corridor_count,
-    ROUND(AVG(avg_delay_days), 1)                           AS avg_delay_days,
-    ROUND(AVG(late_pct), 1)                                 AS avg_late_pct,
-    ROUND(SUM(order_count), 0)                              AS total_orders
-FROM {{ ref('mart_delivery_analysis') }}
+    COUNT(*)                                                AS order_count,
+    ROUND(AVG(CAST(review_score AS DOUBLE PRECISION)), 2)   AS avg_review_score,
+    ROUND(
+        SUM(CASE WHEN review_score <= 2 THEN 1 ELSE 0 END) * 100.0 / COUNT(*)
+    , 1)                                                    AS low_review_pct
+FROM {{ ref('int_orders_enriched') }}
+WHERE order_status = 'delivered'
+  AND review_score IS NOT NULL
+  AND delivery_delay_days IS NOT NULL
 GROUP BY 1
 ORDER BY 1;
 

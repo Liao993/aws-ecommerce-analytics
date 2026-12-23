@@ -44,9 +44,9 @@ def load_cohort_retention() -> pd.DataFrame:
     return run_query("""
         SELECT cohort_month,
                COUNT(*) AS cohort_size,
-               ROUND(AVG(repeat_within_30d) * 100, 1) AS retention_30d,
-               ROUND(AVG(repeat_within_60d) * 100, 1) AS retention_60d,
-               ROUND(AVG(repeat_within_90d) * 100, 1) AS retention_90d
+               ROUND(AVG(CAST(repeat_within_30d AS DOUBLE PRECISION)) * 100, 1) AS retention_30d,
+               ROUND(AVG(CAST(repeat_within_60d AS DOUBLE PRECISION)) * 100, 1) AS retention_60d,
+               ROUND(AVG(CAST(repeat_within_90d AS DOUBLE PRECISION)) * 100, 1) AS retention_90d
         FROM dev_marts.mart_customer_cohorts
         GROUP BY cohort_month
         HAVING COUNT(*) >= 50

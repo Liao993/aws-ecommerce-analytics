@@ -6,8 +6,7 @@ and write a structured JSON audit record to S3.
 
 Called by gx_runner.py only when result.success is False. Provides a
 queryable, timestamped failure trail in S3 without requiring CloudWatch
-log access — useful for debugging and for interview discussions about
-production observability.
+log access — useful for debugging and production observability.
 """
 
 import json

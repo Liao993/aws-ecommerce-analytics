@@ -26,20 +26,31 @@ payments as (
     select * from {{ ref('stg_payments') }}
 ),
 
--- Join orders to payments to get payment_type alongside order metrics
+-- One row per order and payment type. An order can have several payment rows
+-- (for example multiple vouchers), which would otherwise repeat the order total.
+order_payment_types as (
+    select
+        order_id,
+        payment_type,
+        sum(payment_value)  as type_payment_value
+    from payments
+    group by order_id, payment_type
+),
+
 orders_with_payments as (
     select
         o.order_id,
         o.order_status,
         o.total_order_value,
         o.review_score,
-        o.max_installments,
         p.payment_type,
-        p.payment_installments
+        p.type_payment_value
     from orders o
-    left join payments p on o.order_id = p.order_id
+    inner join order_payment_types p on o.order_id = p.order_id
 ),
 
+-- Averages below are cast because Redshift's AVG keeps only the scale of its input:
+-- integers lose all decimals, and a 1.0/0.0 flag keeps one.
 -- Grain 1: installment bucket
 installment_agg as (
     select
@@ -51,13 +62,14 @@ installment_agg as (
             when max_installments <= 12 then '7-12'
             else '13+'
         end                                             as dimension_value,
-        count(distinct order_id)                        as order_count,
+        count(*)                                        as order_count,
         round(avg(total_order_value), 2)                as avg_order_value,
         round(sum(total_order_value), 2)                as total_revenue,
-        round(avg(review_score), 2)                     as avg_review_score,
-        round(avg(case when order_status = 'canceled' then 1.0 else 0.0 end) * 100, 1)
+        round(avg(cast(review_score as double precision)), 2)
+                                                        as avg_review_score,
+        round(avg(cast(case when order_status = 'canceled' then 1 else 0 end as double precision)) * 100, 1)
                                                         as cancellation_rate_pct
-    from orders_with_payments
+    from orders
     where max_installments is not null
     group by 1, 2
 ),
@@ -67,11 +79,12 @@ payment_type_agg as (
     select
         'payment_type'                                  as dimension_type,
         payment_type                                    as dimension_value,
-        count(distinct order_id)                        as order_count,
+        count(*)                                        as order_count,
         round(avg(total_order_value), 2)                as avg_order_value,
-        round(sum(total_order_value), 2)                as total_revenue,
-        round(avg(review_score), 2)                     as avg_review_score,
-        round(avg(case when order_status = 'canceled' then 1.0 else 0.0 end) * 100, 1)
+        round(sum(type_payment_value), 2)               as total_revenue,
+        round(avg(cast(review_score as double precision)), 2)
+                                                        as avg_review_score,
+        round(avg(cast(case when order_status = 'canceled' then 1 else 0 end as double precision)) * 100, 1)
                                                         as cancellation_rate_pct
     from orders_with_payments
     where payment_type is not null
