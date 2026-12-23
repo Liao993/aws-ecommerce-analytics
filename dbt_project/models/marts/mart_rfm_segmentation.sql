@@ -40,7 +40,7 @@ customer_metrics as (
         max(o.order_purchase_timestamp)         as last_order_date,
         count(distinct o.order_id)              as total_orders,
         round(sum(o.total_order_value), 2)      as total_spend,
-        round(avg(o.review_score), 2)           as avg_review_score,
+        round(avg(cast(o.review_score as double precision)), 2)           as avg_review_score,
         min(o.order_purchase_timestamp)         as first_order_date,
         datediff('day',
             max(o.order_purchase_timestamp),

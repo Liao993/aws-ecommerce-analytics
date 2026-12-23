@@ -1,6 +1,6 @@
 # Data Model Decisions — Olist AWS Analytics Platform
 
-This document records every non-obvious modeling decision made during Epic 3. It is structured as a decision log: what was chosen, what was rejected, why, and what the trade-off costs. Use this document to prepare interview answers — each section is a 60-second talking point.
+This document records every non-obvious modeling decision made during Epic 3. It is structured as a decision log: what was chosen, what was rejected, why, and what the trade-off costs.
 
 ---
 
@@ -16,8 +16,6 @@ Olist's dimension tables are small. `dim_products` has ~33K rows; `dim_sellers` 
 Snowflake schemas make sense when dimensions are very wide (hundreds of columns) or when storage is constrained. Neither applies here.
 
 **Trade-off cost:** Some redundancy in dimension tables (e.g., `product_category_name` stored in `dim_products` even though it could live in a separate `dim_categories`). Acceptable at Olist scale.
-
-**Interview talking point:** "I chose star schema because the dimensions are small enough that denormalization doesn't create meaningful storage cost, but it does create meaningful query simplicity — every mart query is one join, not three."
 
 ---
 
@@ -39,9 +37,7 @@ All of these require item-level detail. At item grain, order-level questions sti
 
 **Trade-off cost:** `fact_order_items` is larger than `fact_orders` (~112K rows vs ~99K rows). Negligible at Olist scale; would require partitioning strategy at tens-of-millions scale.
 
-[ADD YOUR OWN OBSERVATION: After running the row count query in Feature 3.1, note the actual difference in row count between orders and order_items here.]
-
-**Interview talking point:** "Grain is the most important decision in dimensional modeling. I chose item grain because it answers every analytical question — category revenue, seller performance, freight analysis — without requiring a subquery back to the source table. You can always roll up from fine grain; you can't drill down from coarse grain."
+In the source data, `olist_orders` has 99,441 rows and `olist_order_items` has 112,650.
 
 ---
 
@@ -63,8 +59,6 @@ Mart models that need cross-fact analysis (e.g., revenue + payment method) join 
 
 **Trade-off cost:** Three fact tables requires analysts to know which table to start from for a given question. Addressed by good table naming and clear documentation in the Streamlit dashboard.
 
-**Interview talking point:** "Each fact table has a different grain. If you combine tables with different grains, you get a fan-out: a 3-item order with 2 payment rows becomes 6 rows in the join. The fix is one fact table per grain."
-
 ---
 
 ## Decision 4: SCD Type 2 for Customers and Sellers
@@ -83,12 +77,6 @@ SCD Type 2 preserves history. Each change creates a new row with a new `dbt_vali
 
 **Trade-off cost:** `dim_customers` becomes larger than the source `olist_customers` table (one row per version, not one row per customer). Queries against the current state must filter `WHERE is_current = TRUE`. Analysts who don't know about SCD 2 may double-count if they forget the filter.
 
-[ADD YOUR OWN OBSERVATION: After building dim_customers in Epic 4, note here how many rows the SCD Type 2 dimension produced vs. the source table.]
-
-**Interview talking point:** "SCD Type 2 preserves history. When a customer moves cities, instead of overwriting their record, we close the old row (set dbt_valid_to to today) and open a new row. Every historical order stays linked to the city the customer was in at the time of purchase."
-
-> **📚 Further reading:** See the **SCD Deep Dive** child page nested under Feature 3.3 in Notion for a full walkthrough of SCD Type 1, 2, and 3 with before/after row examples.
-
 ---
 
 ## Decision 5: dim_date Generated in dbt, Not Sourced from Olist
@@ -103,8 +91,6 @@ A date dimension must be **complete** — every single calendar date in the rang
 The `dbt_utils.date_spine()` macro generates a complete sequence of dates. We then add derived attributes (year, month, quarter, day_of_week, is_weekend) as calculated columns. The result is a calendar table that any fact table can join to, even if the source data has no rows for that date.
 
 **Trade-off cost:** `dim_date` adds ~1,461 rows (4 years of daily dates). No meaningful storage cost. The macro must be run once with `dbt run --select dim_date` before any model that references it.
-
-**Interview talking point:** "The Olist dataset has no date table. I generated one in dbt using date_spine, which produces a row for every calendar date in the range. This matters because you can't do trend analysis on dates that don't exist in your data — missing dates create false dips in time-series charts."
 
 ---
 
@@ -124,8 +110,6 @@ Natural keys in Olist are UUID strings (32+ characters). Joining on long strings
 
 **Trade-off cost:** The surrogate key is an md5 hash (VARCHAR 32), not a sequential integer. Some analytical tools join faster on integers. At Olist scale, this is immaterial; at billions of rows, you'd reconsider.
 
-**Interview talking point:** "I used dbt_utils.generate_surrogate_key instead of the raw md5() function because it handles NULL inputs safely, produces consistent results across models, and makes the intent immediately clear to anyone reading the code."
-
 ---
 
 ## Decision 7: Schema Naming Convention
@@ -142,8 +126,6 @@ Explicit schema names make the data lineage visible at a glance in any SQL clien
 In the dbt profiles.yml, the `schema` key is set to `dev` and dbt appends the layer suffix automatically (e.g., `dev_staging`). This avoids the double-suffix pitfall that CI pipelines hit when `schema` is set to `dev_staging` instead of `dev`.
 
 **Trade-off cost:** More schemas to manage in Redshift. No meaningful operational cost.
-
-**Interview talking point:** "Schema naming is the first thing a data engineer looks at to understand a project's structure. I chose explicit layer names with an environment prefix so any query tells you both where the data lives in the transformation pipeline and which environment it's in."
 
 ---
 
@@ -162,8 +144,6 @@ Merge with a 3-day lookback re-processes only rows where `order_purchase_timesta
 
 **Trade-off cost:** Status changes older than 3 days won't be caught. For Olist's historical dataset this is theoretical — in production, you'd tune the lookback window based on the actual SLA for order status updates.
 
-**Interview talking point:** "I used incremental merge with a 3-day lookback because orders change status over time. Append-only misses those updates. Full refresh is correct but wasteful. The lookback window is a configurable trade-off between compute cost and late-data correctness."
-
 ---
 
 ## Decision 9: mart_rfm_segmentation as a Materialized dbt Table
@@ -181,8 +161,6 @@ RFM segmentation is a recurring output — it changes every time new orders arri
 
 **Trade-off cost:** An additional dbt model and Redshift table. Negligible at Olist scale.
 
-**Interview talking point:** "I promoted RFM from a one-off query to a dbt mart model because it feeds the Streamlit dashboard and needs to refresh automatically. A view would recompute on every dashboard load — slow. A materialized table gives the dashboard sub-second response time."
-
 ---
 
 ## Decision 10: dim_geolocation Aggregated to One Row per Zip
@@ -198,4 +176,3 @@ Aggregating to a centroid (one row per zip, average lat/lng) is a practical simp
 
 **Trade-off cost:** Precision loss on geographic coordinates. Fine for customer distribution maps; not appropriate for exact delivery routing.
 
-**Interview talking point:** "The raw geolocation table has multiple rows per zip code. I aggregated it to a centroid before joining to customers and sellers to prevent the fan-out that would inflate every downstream metric."

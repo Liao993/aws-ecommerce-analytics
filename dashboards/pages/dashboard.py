@@ -87,7 +87,7 @@ def render() -> None:
         st.write(
             "Origin state → destination state corridors ranked by average delivery delay. "
             "Corridors with fewer than 10 orders are excluded (statistical reliability). "
-            "**Note:** Olist pads estimates 10–14 days conservatively — all corridors "
+            "**Note:** Olist's estimates run about 13 days longer than actual delivery, so all corridors "
             "appear 'early' relative to estimates. Focus on absolute delivery days, not delay days."
         )
 
@@ -110,9 +110,8 @@ def render() -> None:
         st.plotly_chart(cohort_heatmap(heatmap_pivot), use_container_width=True)
 
         info_callout(
-            "Retention rates are near 0% across all cohorts — this is a known "
-            "characteristic of the Olist dataset. The platform was in pure acquisition "
-            "mode in 2016–2018. This is itself the finding."
+            "Repeat purchases are rare: about 1% of customers buy again within 90 days "
+            "and 3% ever do. The platform grew through new customers in 2016–2018."
         )
         data_expander(df_cohort, "📊 Raw cohort data")
 

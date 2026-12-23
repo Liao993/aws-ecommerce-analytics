@@ -7,24 +7,16 @@
                       GROUP BY aggregation over NTILE-scored data
   Tables Used       : dev_marts.mart_seller_performance
 
-  Finding           : 447 sellers fall in the Revenue Risk quadrant (Q4 revenue, Q1–Q2 review),
-                      averaging only 9–14% on-time delivery and review scores of 2–3.
-                      In contrast, Star Sellers (Q4/Q4) average 20% on-time and a score of 4,
-                      with avg revenue of R$27,676 vs R$16,623–23,374 for Revenue Risk sellers.
-                      Hidden Gems (Q1–Q2 revenue, Q4 review) achieve 90–96% on-time rates
-                      despite earning far less — suggesting operational excellence does not
-                      automatically translate to revenue on this platform.
+  Finding           : 484 sellers fall in the Revenue Risk quadrant (Q4 revenue, Q1-Q2 review). They
+                      earn R$16,538 on average and deliver 88.8-93.4% of orders on time, against
+                      94.6% for Star Sellers (Q4/Q4). Only 26 sellers are Star Sellers. Hidden Gems
+                      (Q1-Q2 revenue, Q4 review) deliver 98% on time but earn R$230 on average.
 
-  So What           : Revenue Risk sellers represent the highest intervention priority —
-                      they generate significant marketplace volume but drag down platform
-                      NPS through poor reviews and unreliable delivery. Olist should
-                      implement a seller quality programme targeting this quadrant,
-                      with on-time delivery rate as the primary KPI, before focusing
-                      on growing Hidden Gems whose operations are already strong.
-                      
-  Interview Angle   : "I used NTILE(4) in the mart model to avoid re-computing quartiles in every
-                       downstream query. The analysis reads from the mart and focuses on business
-                       interpretation — which quadrant should the marketplace team act on first?"
+  So What           : Revenue Risk sellers are the first group to act on: they account for 61% of
+                      all seller revenue and are late more often than well-rated peers. At every
+                      revenue level, the lowest review quartile has the lowest on-time rate, so on-
+                      time delivery is a sensible first KPI. Many Hidden Gems have very few orders,
+                      so their near-perfect scores need care.
 */
 
 -- Quadrant summary: avg on-time rate and seller count per revenue/review quadrant

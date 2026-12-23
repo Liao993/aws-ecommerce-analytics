@@ -6,6 +6,15 @@
   Aggregates to seller grain. Scores sellers on revenue and review quartiles.
   Business question: Which sellers are high-revenue but low-rated (or vice versa)?
 
+  Grain handling:
+    Order metrics (review, on-time, delay) are taken once per seller and order,
+    so an order with three items does not count three times.
+    Revenue is the seller's own item prices. Order payment totals would credit
+    a seller with other sellers' items and repeat the total for every item.
+
+  Redshift's AVG returns a whole number for integer input, so integer columns
+  are cast before averaging.
+
   Key metrics:
     revenue_quartile  — NTILE(4) on total_revenue. 4 = top 25% revenue sellers.
     review_quartile   — NTILE(4) on avg_review_score. 4 = top 25% review sellers.
@@ -18,7 +27,7 @@ with seller_orders as (
         oi.seller_state,
         oi.seller_city,
         o.order_id,
-        o.total_order_value,
+        sum(oi.price)                       as seller_order_revenue,
         o.review_score,
         o.is_on_time,
         o.delivery_delay_days,
@@ -27,6 +36,15 @@ with seller_orders as (
     left join {{ ref('int_orders_enriched') }}  o
         on oi.order_id = o.order_id
     where o.order_status = 'delivered'
+    group by
+        oi.seller_id,
+        oi.seller_state,
+        oi.seller_city,
+        o.order_id,
+        o.review_score,
+        o.is_on_time,
+        o.delivery_delay_days,
+        o.order_purchase_timestamp
 ),
 
 seller_agg as (
@@ -34,11 +52,11 @@ seller_agg as (
         seller_id,
         seller_state,
         seller_city,
-        count(distinct order_id)            as order_count,
-        sum(total_order_value)              as total_revenue,
-        avg(review_score)                   as avg_review_score,
-        avg(is_on_time)                     as on_time_rate,
-        avg(delivery_delay_days)            as avg_delay_days,
+        count(*)                            as order_count,
+        sum(seller_order_revenue)           as total_revenue,
+        avg(cast(review_score as double precision))         as avg_review_score,
+        avg(cast(is_on_time as double precision))           as on_time_rate,
+        avg(cast(delivery_delay_days as double precision))  as avg_delay_days,
         min(order_purchase_timestamp)        as first_order_date,
         max(order_purchase_timestamp)        as last_order_date
     from seller_orders

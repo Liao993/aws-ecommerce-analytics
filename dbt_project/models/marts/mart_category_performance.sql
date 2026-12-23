@@ -28,8 +28,8 @@ final as (
         round(avg(i.price), 2)              as avg_item_price,
         round(avg(i.freight_value), 2)      as avg_freight_value,
         round(avg(i.freight_pct_of_price), 1) as avg_freight_pct,
-        round(avg(o.review_score), 2)       as avg_review_score,
-        round(avg(o.delivery_delay_days), 1) as avg_delay_days,
+        round(avg(cast(o.review_score as double precision)), 2)       as avg_review_score,
+        round(avg(cast(o.delivery_delay_days as double precision)), 1) as avg_delay_days,
         round(avg(i.weight_g), 0)           as avg_weight_g
     from items i
     left join orders o on i.order_id = o.order_id

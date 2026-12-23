@@ -21,17 +21,6 @@ So What           : Olist's fulfillment pipeline is healthy overall — there's 
                      late-stage cancellations or delivery failures) are the two stages worth
                      investigating first to push completion above 97%, but neither is a
                      structural bottleneck.
-                     
-Interview Angle   : "Funnel analysis in SQL uses UNION ALL to avoid wide pivots — each stage
-                     is one SELECT block, making it easy to add new stages. LAG() computes
-                     drop-off by comparing each row to the one above it in stage order.
-                     NULLIF prevents division by zero when a stage has zero events. One
-                     design choice worth calling out: each stage's WHERE clause is
-                     cumulative-inclusive, so canceled and unavailable orders silently exit
-                     the funnel after stage 1 rather than appearing as an explicit drop-off —
-                     I'd extend this with dedicated terminal stages if I needed the funnel to
-                     account for 100% of orders rather than just the live fulfillment path."
-
 */
 
 WITH funnel_stages AS (
